@@ -129,37 +129,28 @@ public class LocalDataPlaneConnector {
     }
 
     /**
-     * Handles a started notification for a consumer that requires the Token Renewal profile: rejects the
-     * DataAddress if it does not carry the renewal properties, otherwise transitions to STARTED.
+     * Handles a started notification, validating the Token Renewal profile properties: they are optional, but
+     * {@code expiresIn} is REQUIRED when {@code refreshToken} is present. Rejects a DataAddress that violates
+     * this, otherwise transitions to STARTED.
      *
      * @return {@code true} if the notification was rejected.
      */
-    public boolean handleStartedRejectingNonRenewable(String dataFlowId, Map<String, Object> dataAddress) {
-        if (!hasRenewalProperties(dataAddress)) {
-            monitor.debug("Local DP: rejecting started notification - DataAddress lacks Token Renewal properties");
+    public boolean handleStartedValidatingRenewal(String dataFlowId, Map<String, Object> dataAddress) {
+        if (hasProperty(dataAddress, HttpDataAddresses.REFRESH_TOKEN) && !hasProperty(dataAddress, HttpDataAddresses.EXPIRES_IN)) {
+            monitor.debug("Local DP: rejecting started notification - DataAddress has a refreshToken but no expiresIn");
             return true;
         }
-        monitor.debug("Local DP: received renewable started notification for dataFlowId=" + dataFlowId);
+        monitor.debug("Local DP: received started notification with DataAddress for dataFlowId=" + dataFlowId);
         dataFlowStates.put(dataFlowId, "STARTED");
         return false;
     }
 
-    private boolean hasRenewalProperties(Map<String, Object> dataAddress) {
+    private boolean hasProperty(Map<String, Object> dataAddress, String name) {
         if (dataAddress == null || !(dataAddress.get("endpointProperties") instanceof List<?> properties)) {
             return false;
         }
-        var hasRefreshToken = false;
-        var hasExpiresIn = false;
-        var hasRefreshEndpoint = false;
-        for (var element : properties) {
-            if (element instanceof Map<?, ?> entry) {
-                var name = String.valueOf(entry.get("name"));
-                hasRefreshToken |= HttpDataAddresses.REFRESH_TOKEN.equals(name);
-                hasExpiresIn |= HttpDataAddresses.EXPIRES_IN.equals(name);
-                hasRefreshEndpoint |= HttpDataAddresses.REFRESH_ENDPOINT.equals(name);
-            }
-        }
-        return hasRefreshToken && hasExpiresIn && hasRefreshEndpoint;
+        return properties.stream()
+                .anyMatch(element -> element instanceof Map<?, ?> entry && name.equals(String.valueOf(entry.get("name"))));
     }
 
     public TokenRefreshResult handleRefresh(String clientAuthJwt, String refreshToken) {

@@ -74,6 +74,16 @@ public final class HttpDataAddresses {
     }
 
     /**
+     * Builds an HTTP pull data address that violates the Token Renewal profile: it carries a {@code refreshToken}
+     * but omits {@code expiresIn}, which is REQUIRED when {@code refreshToken} is present.
+     */
+    public static Map<String, Object> httpPullWithRefreshTokenOnly(String endpoint, String token, String refreshToken) {
+        var properties = bearerProperties(token);
+        properties.add(property(REFRESH_TOKEN, refreshToken));
+        return dataAddress(HTTP_PULL, endpoint, properties);
+    }
+
+    /**
      * Builds an HTTP pull data address as a provider sends it in a DSP {@code TransferStartMessage}: endpoint
      * properties are typed {@code EndpointProperty}.
      */
