@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * HTTP client that signals the control plane under test to trigger a data flow preparation.
@@ -102,6 +103,7 @@ public class HttpControlPlaneClient implements ControlPlaneClient {
     private void sendStatusCallback(String url, String dataFlowId, String state) {
         try {
             var body = mapper.writeValueAsString(Map.of(
+                    "messageId", UUID.randomUUID().toString(),
                     "dataFlowId", dataFlowId,
                     "state", state
             ));

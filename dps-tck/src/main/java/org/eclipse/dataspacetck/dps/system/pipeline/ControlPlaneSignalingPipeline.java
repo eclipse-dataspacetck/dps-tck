@@ -18,6 +18,7 @@ import com.networknt.schema.Error;
 import org.eclipse.dataspacetck.core.api.pipeline.AbstractAsyncPipeline;
 import org.eclipse.dataspacetck.core.api.system.CallbackEndpoint;
 import org.eclipse.dataspacetck.core.api.system.HandlerResponse;
+import org.eclipse.dataspacetck.core.api.system.ProtocolHandler;
 import org.eclipse.dataspacetck.core.spi.boot.Monitor;
 import org.eclipse.dataspacetck.dps.system.client.ControlPlaneClient;
 import org.eclipse.dataspacetck.dps.system.client.DspClient;
@@ -36,6 +37,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,7 +64,14 @@ public class ControlPlaneSignalingPipeline extends AbstractAsyncPipeline<Control
     private static final String RESUME_PATH_PATTERN = "/dataflows/[^/]+/resume";
 
     private static final String PREPARING_STATE = "PREPARING";
+    private static final String PREPARED_STATE = "PREPARED";
     private static final String STARTING_STATE = "STARTING";
+    private static final String STARTED_STATE = "STARTED";
+
+    /**
+     * Captures the {@code dataFlowId} from a {@code /dataflows/{dataFlowId}/<signal>} request path.
+     */
+    private static final Pattern DATA_FLOW_ID_IN_PATH = Pattern.compile(".*/dataflows/([^/]+)/[^/]+$");
 
     private static final String DSP_REQUEST_PATH = "/transfers/request";
     private static final String DSP_START_PATH_PATTERN = "/transfers/[^/]+/start";
@@ -97,37 +106,37 @@ public class ControlPlaneSignalingPipeline extends AbstractAsyncPipeline<Control
     }
 
     public ControlPlaneSignalingPipeline expectDataFlowPrepareMessage() {
-        registerMessageHandler(PREPARE_PATH, DataFlowPrepareMessage, Map.of("state", "PREPARED"));
+        registerMessageHandler(PREPARE_PATH, DataFlowPrepareMessage, PREPARED_STATE);
         return this;
     }
 
     public ControlPlaneSignalingPipeline expectDataFlowStartMessage() {
-        registerMessageHandler(START_PATH, DataFlowStartMessage, Map.of("state", "STARTED"));
+        registerMessageHandler(START_PATH, DataFlowStartMessage, STARTED_STATE);
         return this;
     }
 
     public ControlPlaneSignalingPipeline expectDataFlowStartedNotificationMessage() {
-        registerMessageHandler(STARTED_PATH_PATTERN, DataFlowStartedNotificationMessage, emptyMap());
+        registerMessageHandler(STARTED_PATH_PATTERN, DataFlowStartedNotificationMessage, null);
         return this;
     }
 
     public ControlPlaneSignalingPipeline expectDataFlowCompletedMessage() {
-        registerMessageHandler(COMPLETED_PATH_PATTERN, null, emptyMap());
+        registerMessageHandler(COMPLETED_PATH_PATTERN, null, null);
         return this;
     }
 
     public ControlPlaneSignalingPipeline expectDataFlowTerminateMessage() {
-        registerMessageHandler(TERMINATE_PATH_PATTERN, DataFlowTerminateMessage, emptyMap());
+        registerMessageHandler(TERMINATE_PATH_PATTERN, DataFlowTerminateMessage, null);
         return this;
     }
 
     public ControlPlaneSignalingPipeline expectDataFlowSuspendMessage() {
-        registerMessageHandler(SUSPEND_PATH_PATTERN, DataFlowSuspendMessage, emptyMap());
+        registerMessageHandler(SUSPEND_PATH_PATTERN, DataFlowSuspendMessage, null);
         return this;
     }
 
     public ControlPlaneSignalingPipeline expectDataFlowResumeMessage() {
-        registerMessageHandler(RESUME_PATH_PATTERN, DataFlowResumeMessage, Map.of("state", "STARTED"));
+        registerMessageHandler(RESUME_PATH_PATTERN, DataFlowResumeMessage, STARTED_STATE);
         return this;
     }
 
@@ -322,11 +331,18 @@ public class ControlPlaneSignalingPipeline extends AbstractAsyncPipeline<Control
         return this;
     }
 
-    private void registerMessageHandler(String path, DpsMessage dspMessage, Map<String, String> responseBody) {
+    /**
+     * Registers the TCK data plane handler for a signal sent by the control plane under test.
+     *
+     * @param responseState when not null, the handler responds with a {@code DataFlowStatusMessage} in this state, as
+     *                      the specification requires for {@code prepare}, {@code start} and {@code resume}; otherwise
+     *                      it responds with an empty body
+     */
+    private void registerMessageHandler(String path, DpsMessage dspMessage, String responseState) {
         var latch = new CountDownLatch(1);
         expectLatches.add(latch);
         stages.add(() ->
-                endpoint.registerProtocolHandler(path, (headers, body) -> {
+                endpoint.registerProtocolHandler(path, (PathAwareProtocolHandler) (requestPath, headers, body) -> {
                     Map<String, Object> message = null;
                     if (dspMessage != null) {
                         var result = deserializeDps(body, dspMessage);
@@ -341,7 +357,14 @@ public class ControlPlaneSignalingPipeline extends AbstractAsyncPipeline<Control
                     endpoint.deregisterHandler(path);
                     latch.countDown();
 
-                    return success(responseBody);
+                    if (responseState == null) {
+                        return success(emptyMap());
+                    }
+                    var dataFlowId = dataFlowIdOf(requestPath, message);
+                    if (dataFlowId == null) {
+                        return new HandlerResponse(500, "Cannot determine the dataFlowId of the request to " + requestPath);
+                    }
+                    return success(dataFlowStatusMessage(dataFlowId, responseState));
                 }));
     }
 
@@ -364,7 +387,7 @@ public class ControlPlaneSignalingPipeline extends AbstractAsyncPipeline<Control
                     latch.countDown();
 
                     try {
-                        var responseBody = Map.of("dataFlowId", dataFlowId, "state", transitionState);
+                        var responseBody = dataFlowStatusMessage(dataFlowId, transitionState);
                         return new HandlerResponse(202, mapper.writeValueAsString(responseBody),
                                 Map.of("Location", "/dataflows/" + dataFlowId + "/status"));
                     } catch (JacksonException e) {
@@ -432,7 +455,30 @@ public class ControlPlaneSignalingPipeline extends AbstractAsyncPipeline<Control
         }
     }
 
-    private HandlerResponse success(Map<String, String> responseBody) {
+    /**
+     * The id of the data flow a signal addresses: the {@code dataFlowId} of a {@code prepare} or {@code start} message,
+     * or the one in the request path of the signals sent to {@code /dataflows/{dataFlowId}/...}.
+     */
+    private String dataFlowIdOf(String requestPath, Map<String, Object> message) {
+        if (message != null && message.get("dataFlowId") instanceof String dataFlowId) {
+            return dataFlowId;
+        }
+        if (requestPath == null) {
+            return null;
+        }
+        var matcher = DATA_FLOW_ID_IN_PATH.matcher(requestPath);
+        return matcher.matches() ? matcher.group(1) : null;
+    }
+
+    private Map<String, Object> dataFlowStatusMessage(String dataFlowId, String state) {
+        return Map.of(
+                "messageId", UUID.randomUUID().toString(),
+                "dataFlowId", dataFlowId,
+                "state", state
+        );
+    }
+
+    private HandlerResponse success(Map<String, ?> responseBody) {
         try {
             return new HandlerResponse(200, mapper.writeValueAsString(responseBody));
         } catch (JacksonException e) {
@@ -445,6 +491,22 @@ public class ControlPlaneSignalingPipeline extends AbstractAsyncPipeline<Control
             return new HandlerResponse(400, "Error evaluating body: " + mapper.writeValueAsString(validationErrors));
         } catch (JacksonException e) {
             return new HandlerResponse(500, "Unexpected exception: " + e.getMessage());
+        }
+    }
+
+    /**
+     * A {@link ProtocolHandler} that also receives the request path, as the callback endpoint passes it to
+     * {@link ProtocolHandler#apply(String, Map, InputStream)}.
+     */
+    @FunctionalInterface
+    interface PathAwareProtocolHandler extends ProtocolHandler {
+
+        @Override
+        HandlerResponse apply(String path, Map<String, List<String>> headers, InputStream body);
+
+        @Override
+        default HandlerResponse apply(Map<String, List<String>> headers, InputStream body) {
+            return apply(null, headers, body);
         }
     }
 
