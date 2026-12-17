@@ -63,7 +63,7 @@ public class LocalDataPlaneClient implements DataPlaneClient {
 
     @Override
     public boolean startedNotificationRejected(String dataFlowId, Map<String, Object> dataAddress) {
-        return connector.handleStartedRejectingNonRenewable(dataFlowId, dataAddress);
+        return connector.handleStartedValidatingRenewal(dataFlowId, dataAddress);
     }
 
     @Override

@@ -118,13 +118,27 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartedNotificationWithNonRenewableHttpPullDataAddressExpectingRejection() {
+    public DataPlaneSignalingPipeline sendDataFlowStartedNotificationWithNonRenewableHttpPullDataAddress() {
+        stages.add(() -> {
+            var dataFlowId = capturedDataFlow.get().dataFlowId();
+            // The Token Renewal profile properties are optional: a bearer-only DataAddress must be accepted.
+            var dataAddress = HttpDataAddresses.httpPull("https://provider.example.com/data/" + dataFlowId, UUID.randomUUID().toString());
+            monitor.debug("TCK CP: sending started notification with non-renewable http-pull DataAddress for dataFlowId=" + dataFlowId);
+            dataPlaneClient.sendStarted(dataFlowId, dataAddress);
+        });
+        return this;
+    }
+
+    public DataPlaneSignalingPipeline sendDataFlowStartedNotificationWithRefreshTokenWithoutExpiresInExpectingRejection() {
         then(() -> {
             var dataFlowId = capturedDataFlow.get().dataFlowId();
-            var dataAddress = HttpDataAddresses.httpPull("https://provider.example.com/data/" + dataFlowId, UUID.randomUUID().toString());
-            monitor.debug("TCK CP: sending started notification with a non-renewable http-pull DataAddress, expecting rejection");
+            var dataAddress = HttpDataAddresses.httpPullWithRefreshTokenOnly(
+                    "https://provider.example.com/data/" + dataFlowId,
+                    UUID.randomUUID().toString(),
+                    UUID.randomUUID().toString());
+            monitor.debug("TCK CP: sending started notification with a refreshToken but no expiresIn, expecting rejection");
             var rejected = dataPlaneClient.startedNotificationRejected(dataFlowId, dataAddress);
-            assertThat(rejected).as("consumer must reject an http-pull DataAddress without Token Renewal properties").isTrue();
+            assertThat(rejected).as("consumer must reject an http-pull DataAddress with a refreshToken but no expiresIn").isTrue();
         });
         return this;
     }

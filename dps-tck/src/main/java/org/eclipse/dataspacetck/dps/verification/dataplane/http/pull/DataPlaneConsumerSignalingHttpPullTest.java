@@ -31,9 +31,12 @@ import static java.util.UUID.randomUUID;
  *
  * <p>The TCK acts as the <em>consumer control plane</em> and validates that the consumer data plane
  * under test accepts an HTTP pull profile {@code DataAddress} delivered in the started notification
- * (in pull flows the provider generates the address and it is conveyed to the consumer). The delivered
- * address always carries the Token Renewal profile properties, so the consumer is exercised with a
- * renewable address.
+ * (in pull flows the provider generates the address and it is conveyed to the consumer).
+ *
+ * <p>The HTTP profile allows the address to additionally carry the Token Renewal profile properties, which are
+ * optional: {@code refreshToken} is OPTIONAL, {@code expiresIn} is REQUIRED only when {@code refreshToken} is
+ * present, and {@code refreshEndpoint} is OPTIONAL. The consumer is therefore exercised with a renewable address,
+ * with a non-renewable address, and with an address that violates the Token Renewal profile.
  */
 @Tag("http-profile")
 @DisplayName("DP_C_HTTP_PULL: Data plane consumer HTTP profile pull flows")
@@ -75,7 +78,7 @@ public class DataPlaneConsumerSignalingHttpPullTest {
 
     @MandatoryTest
     @Tag("sync")
-    @DisplayName("DP_C_HTTP_PULL:02-01: Verify the consumer rejects an http-pull DataAddress that lacks Token Renewal properties")
+    @DisplayName("DP_C_HTTP_PULL:02-01: Verify the consumer accepts an http-pull DataAddress without Token Renewal properties")
     @TestSequenceDiagram("""
             participant TCK as Technology Compatibility Kit (consumer control plane)
             participant CUT as Consumer Data-Plane Under Test
@@ -83,13 +86,34 @@ public class DataPlaneConsumerSignalingHttpPullTest {
             TCK->>CUT: DataFlowPrepareMessage (POST /dataflows/prepare)
             CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED) with null DataAddress
             TCK->>CUT: DataFlowStartedNotificationMessage + http-pull DataAddress WITHOUT renewal properties (POST /dataflows/{id}/started)
-            CUT-->>TCK: rejected (non-2xx, no STARTED transition)
+            CUT-->>TCK: 200 OK
             """)
     public void dp_c_http_pull_02_01() {
         signalingPipeline
                 .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
                 .expectReceivedDataAddressToBeNull()
-                .sendDataFlowStartedNotificationWithNonRenewableHttpPullDataAddressExpectingRejection()
+                .sendDataFlowStartedNotificationWithNonRenewableHttpPullDataAddress()
+                .thenWaitForDataFlowToBeInState("STARTED")
+                .execute();
+    }
+
+    @MandatoryTest
+    @Tag("sync")
+    @DisplayName("DP_C_HTTP_PULL:02-02: Verify the consumer rejects an http-pull DataAddress with a refreshToken but no expiresIn")
+    @TestSequenceDiagram("""
+            participant TCK as Technology Compatibility Kit (consumer control plane)
+            participant CUT as Consumer Data-Plane Under Test
+            
+            TCK->>CUT: DataFlowPrepareMessage (POST /dataflows/prepare)
+            CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED) with null DataAddress
+            TCK->>CUT: DataFlowStartedNotificationMessage + http-pull DataAddress with refreshToken but WITHOUT expiresIn (POST /dataflows/{id}/started)
+            CUT-->>TCK: rejected (non-2xx, no STARTED transition)
+            """)
+    public void dp_c_http_pull_02_02() {
+        signalingPipeline
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .expectReceivedDataAddressToBeNull()
+                .sendDataFlowStartedNotificationWithRefreshTokenWithoutExpiresInExpectingRejection()
                 .execute();
     }
 }
