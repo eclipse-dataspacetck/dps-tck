@@ -53,6 +53,9 @@ public class DataPlaneConsumerSignalingPushTest {
     @ConfigParam
     protected String profile = "http-push";
 
+    @ConfigParam
+    protected String metadata;
+
     @MandatoryTest
     @Tag("sync")
     @DisplayName("DP_C_PUSH:01-01: Verify DataFlowPrepareMessage is handled and a DataAddress is returned, then started notification is accepted")
@@ -67,7 +70,7 @@ public class DataPlaneConsumerSignalingPushTest {
             """)
     public void dp_c_push_01_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNonNull()
                 .sendDataFlowStartedNotification()
                 .thenWaitForDataFlowToBeInState("STARTED")
@@ -90,7 +93,7 @@ public class DataPlaneConsumerSignalingPushTest {
             """)
     public void dp_c_push_01_02() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNonNull()
                 .sendDataFlowStartedNotification()
                 .sendDataFlowTerminateMessage()
@@ -116,7 +119,7 @@ public class DataPlaneConsumerSignalingPushTest {
             """)
     public void dp_c_push_02_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNonNull()
                 .sendDataFlowStartedNotification()
                 .sendDataFlowSuspendMessage()
@@ -144,7 +147,7 @@ public class DataPlaneConsumerSignalingPushTest {
             """)
     public void dp_c_push_02_02() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNonNull()
                 .sendDataFlowStartedNotification()
                 .sendDataFlowSuspendMessage()
@@ -170,7 +173,7 @@ public class DataPlaneConsumerSignalingPushTest {
             """)
     public void dp_c_push_03_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNonNull()
                 .sendDataFlowStartedNotification()
                 .thenWaitForDataFlowToBeInState("STARTED")
@@ -194,7 +197,7 @@ public class DataPlaneConsumerSignalingPushTest {
     public void dp_c_push_04_01() {
         signalingPipeline
                 .expectPreparedCallback()
-                .sendDataFlowPrepareMessageAsync(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessageAsync(agreementId, datasetId, profile, metadata)
                 .thenWaitForPreparedCallback()
                 .thenWaitForDataFlowToBeInState("PREPARED")
                 .execute();

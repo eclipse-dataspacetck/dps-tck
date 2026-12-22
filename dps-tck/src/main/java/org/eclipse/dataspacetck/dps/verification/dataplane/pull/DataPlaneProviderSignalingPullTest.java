@@ -50,6 +50,9 @@ public class DataPlaneProviderSignalingPullTest {
     @ConfigParam
     protected String profile = "http-pull";
 
+    @ConfigParam
+    protected String metadata;
+
     @MandatoryTest
     @Tag("sync")
     @DisplayName("DP_P_PULL:01-01: Verify DataFlowStartMessage is handled and completed notification is accepted")
@@ -64,7 +67,7 @@ public class DataPlaneProviderSignalingPullTest {
             """)
     public void dp_p_pull_01_01() {
         signalingPipeline
-                .sendDataFlowStartMessage(agreementId, datasetId, profile)
+                .sendDataFlowStartMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNonNull()
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .sendDataFlowCompletedNotification()
@@ -86,7 +89,7 @@ public class DataPlaneProviderSignalingPullTest {
             """)
     public void dp_p_pull_01_02() {
         signalingPipeline
-                .sendDataFlowStartMessage(agreementId, datasetId, profile)
+                .sendDataFlowStartMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNonNull()
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .sendDataFlowTerminateMessage()
@@ -110,7 +113,7 @@ public class DataPlaneProviderSignalingPullTest {
             """)
     public void dp_p_pull_02_01() {
         signalingPipeline
-                .sendDataFlowStartMessage(agreementId, datasetId, profile)
+                .sendDataFlowStartMessage(agreementId, datasetId, profile, metadata)
                 .sendDataFlowSuspendMessage()
                 .thenWaitForDataFlowToBeInState("SUSPENDED")
                 .sendDataFlowResumeMessage()
@@ -134,7 +137,7 @@ public class DataPlaneProviderSignalingPullTest {
             """)
     public void dp_p_pull_02_02() {
         signalingPipeline
-                .sendDataFlowStartMessage(agreementId, datasetId, profile)
+                .sendDataFlowStartMessage(agreementId, datasetId, profile, metadata)
                 .sendDataFlowSuspendMessage()
                 .thenWaitForDataFlowToBeInState("SUSPENDED")
                 .sendDataFlowTerminateMessage()
@@ -157,9 +160,30 @@ public class DataPlaneProviderSignalingPullTest {
     public void dp_p_pull_04_01() {
         signalingPipeline
                 .expectStartedCallback()
-                .sendDataFlowStartMessageAsync(agreementId, datasetId, profile)
+                .sendDataFlowStartMessageAsync(agreementId, datasetId, profile, metadata)
                 .thenWaitForStartedCallback()
                 .thenWaitForDataFlowToBeInState("STARTED")
+                .execute();
+    }
+
+    @MandatoryTest
+    @Tag("sync")
+    @DisplayName("DP_P_PULL:05-01: Verify DataFlowStartMessage without the optional metadata field is either handled or rejected with a client error")
+    @TestSequenceDiagram("""
+            participant TCK as Technology Compatibility Kit (provider control plane)
+            participant CUT as Provider Data-Plane Under Test
+
+            TCK->>CUT: DataFlowStartMessage without metadata (POST /dataflows/start)
+            alt metadata not needed
+                CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=STARTED)
+            else metadata needed to start the flow
+                CUT-->>TCK: 4xx client error
+            end
+            """)
+    public void dp_p_pull_05_01() {
+        signalingPipeline
+                .sendDataFlowStartMessageWithoutMetadata(agreementId, datasetId, profile)
+                .thenWaitForDataFlowToBeStartedOrRejected()
                 .execute();
     }
 }

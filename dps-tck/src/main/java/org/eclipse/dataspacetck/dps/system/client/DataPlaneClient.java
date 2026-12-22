@@ -21,11 +21,15 @@ import java.util.Map;
  */
 public interface DataPlaneClient {
 
-    DataFlowResult prepare(boolean async, String dataFlowId, String agreementId, String datasetId, String profile);
+    /**
+     * Sends a DataFlowPrepareMessage. When {@code metadata} is {@code null} the field is omitted from the message. The
+     * same applies to the start messages.
+     */
+    DataFlowResult prepare(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata);
 
-    DataFlowResult start(boolean async, String dataFlowId, String agreementId, String datasetId, String profile);
+    DataFlowResult start(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata);
 
-    DataFlowResult startWithDataAddress(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> dataAddress);
+    DataFlowResult startWithDataAddress(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata, Map<String, Object> dataAddress);
 
     void sendStarted(String dataFlowId);
 

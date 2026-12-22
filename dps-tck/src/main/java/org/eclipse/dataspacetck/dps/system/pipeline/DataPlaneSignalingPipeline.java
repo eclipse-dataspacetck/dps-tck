@@ -20,6 +20,7 @@ import org.eclipse.dataspacetck.core.api.system.CallbackEndpoint;
 import org.eclipse.dataspacetck.core.api.system.HandlerResponse;
 import org.eclipse.dataspacetck.core.spi.boot.Monitor;
 import org.eclipse.dataspacetck.dps.system.client.DataPlaneClient;
+import org.eclipse.dataspacetck.dps.system.client.UnexpectedStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -50,55 +51,92 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
 
     private final DataPlaneClient dataPlaneClient;
     private final AtomicReference<DataPlaneClient.DataFlowResult> capturedDataFlow = new AtomicReference<>();
+    private final AtomicBoolean startRejected = new AtomicBoolean();
     private final AtomicBoolean preparedCallbackReceived = new AtomicBoolean();
     private final AtomicBoolean startedCallbackReceived = new AtomicBoolean();
     private final AtomicBoolean completedCallbackReceived = new AtomicBoolean();
     private final ObjectMapper mapper;
+    private final String defaultMetadata;
 
+    /**
+     * Creates the pipeline.
+     *
+     * @param defaultMetadata JSON object sent as {@code metadata} in the prepare and start messages when the test does not
+     *                        configure its own; {@code null} to send an empty object.
+     */
     public DataPlaneSignalingPipeline(DataPlaneClient dataPlaneClient, CallbackEndpoint endpoint,
-                                      Monitor monitor, long waitTime, ObjectMapper mapper) {
+                                      Monitor monitor, long waitTime, ObjectMapper mapper, String defaultMetadata) {
         super(endpoint, monitor, waitTime);
         this.dataPlaneClient = dataPlaneClient;
         this.mapper = mapper;
+        this.defaultMetadata = defaultMetadata;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowPrepareMessage(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowPrepareMessage(false, agreementId, datasetId, profile));
+    public DataPlaneSignalingPipeline sendDataFlowPrepareMessage(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowPrepareMessage(false, agreementId, datasetId, profile, resolveMetadata(metadata)));
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowPrepareMessageAsync(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowPrepareMessage(true, agreementId, datasetId, profile));
+    /**
+     * Sends a DataFlowPrepareMessage that does not carry the optional {@code metadata} field, regardless of the configuration.
+     */
+    public DataPlaneSignalingPipeline sendDataFlowPrepareMessageWithoutMetadata(String agreementId, String datasetId, String profile) {
+        stages.add(() -> sendDataFlowPrepareMessage(false, agreementId, datasetId, profile, null));
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessage(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowStartMessage(false, agreementId, datasetId, profile));
+    public DataPlaneSignalingPipeline sendDataFlowPrepareMessageAsync(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowPrepareMessage(true, agreementId, datasetId, profile, resolveMetadata(metadata)));
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessageAsync(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowStartMessage(true, agreementId, datasetId, profile));
+    public DataPlaneSignalingPipeline sendDataFlowStartMessage(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowStartMessage(false, agreementId, datasetId, profile, resolveMetadata(metadata)));
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddress(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowStartMessageWithDataAddress(false, agreementId, datasetId, profile));
+    /**
+     * Sends a DataFlowStartMessage that does not carry the optional {@code metadata} field, regardless of the configuration.
+     * The data plane may need the metadata to locate the source, so it is allowed to reject the message with a client
+     * error (4xx): verify the outcome with {@link #thenWaitForDataFlowToBeStartedOrRejected()}.
+     */
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithoutMetadata(String agreementId, String datasetId, String profile) {
+        stages.add(() -> {
+            try {
+                sendDataFlowStartMessage(false, agreementId, datasetId, profile, null);
+            } catch (UnexpectedStatusException e) {
+                if (!e.isClientError()) {
+                    throw e;
+                }
+                monitor.debug("TCK CP: DataFlowStartMessage without metadata rejected: " + e.getMessage());
+                startRejected.set(true);
+            }
+        });
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddressAsync(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowStartMessageWithDataAddress(true, agreementId, datasetId, profile));
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageAsync(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowStartMessage(true, agreementId, datasetId, profile, resolveMetadata(metadata)));
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithHttpPushDataAddress(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowStartMessageWithHttpPushDataAddress(false, agreementId, datasetId, profile));
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddress(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowStartMessageWithDataAddress(false, agreementId, datasetId, profile, metadata));
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithHttpPushDataAddressAsync(String agreementId, String datasetId, String profile) {
-        stages.add(() -> sendDataFlowStartMessageWithHttpPushDataAddress(true, agreementId, datasetId, profile));
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddressAsync(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowStartMessageWithDataAddress(true, agreementId, datasetId, profile, metadata));
+        return this;
+    }
+
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithHttpPushDataAddress(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowStartMessageWithHttpPushDataAddress(false, agreementId, datasetId, profile, metadata));
+        return this;
+    }
+
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithHttpPushDataAddressAsync(String agreementId, String datasetId, String profile, String metadata) {
+        stages.add(() -> sendDataFlowStartMessageWithHttpPushDataAddress(true, agreementId, datasetId, profile, metadata));
         return this;
     }
 
@@ -230,10 +268,10 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         return thenWait("COMPLETED callback from data plane", completedCallbackReceived::get);
     }
 
-    private void sendDataFlowPrepareMessage(boolean async, String agreementId, String datasetId, String profile) {
+    private void sendDataFlowPrepareMessage(boolean async, String agreementId, String datasetId, String profile, Map<String, Object> metadata) {
         var dataFlowId = UUID.randomUUID().toString();
         monitor.debug("TCK CP: sending DataFlowPrepareMessage for dataFlowId=" + dataFlowId);
-        var result = dataPlaneClient.prepare(async, dataFlowId, agreementId, datasetId, profile);
+        var result = dataPlaneClient.prepare(async, dataFlowId, agreementId, datasetId, profile, metadata);
         if (result == null || result.dataFlowId() == null) {
             throw new RuntimeException("DataFlowPrepareMessage response missing dataFlowId");
         }
@@ -245,10 +283,10 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         monitor.debug("TCK CP: DataFlowPrepareMessage response: dataFlowId=" + result.dataFlowId() + ", state=" + result.state());
     }
 
-    private void sendDataFlowStartMessage(boolean async, String agreementId, String datasetId, String profile) {
+    private void sendDataFlowStartMessage(boolean async, String agreementId, String datasetId, String profile, Map<String, Object> metadata) {
         var dataFlowId = UUID.randomUUID().toString();
         monitor.debug("TCK CP: sending DataFlowStartMessage for dataFlowId=" + dataFlowId);
-        var result = dataPlaneClient.start(async, dataFlowId, agreementId, datasetId, profile);
+        var result = dataPlaneClient.start(async, dataFlowId, agreementId, datasetId, profile, metadata);
         if (result == null || result.dataFlowId() == null) {
             throw new RuntimeException("DataFlowStartMessage response missing dataFlowId");
         }
@@ -260,20 +298,20 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         monitor.debug("TCK CP: DataFlowStartMessage response: dataFlowId=" + result.dataFlowId() + ", state=" + result.state());
     }
 
-    private void sendDataFlowStartMessageWithDataAddress(boolean async, String agreementId, String datasetId, String profile) {
+    private void sendDataFlowStartMessageWithDataAddress(boolean async, String agreementId, String datasetId, String profile, String metadata) {
         Map<String, Object> dataAddress = Map.of("endpointType", "https://w3id.org/idsa/v4.1/HTTP", "endpoint", endpoint.getAddress());
-        sendStartWithDataAddress(async, agreementId, datasetId, profile, dataAddress, "DataFlowStartMessage (with DataAddress)");
+        sendStartWithDataAddress(async, agreementId, datasetId, profile, metadata, dataAddress, "DataFlowStartMessage (with DataAddress)");
     }
 
-    private void sendDataFlowStartMessageWithHttpPushDataAddress(boolean async, String agreementId, String datasetId, String profile) {
+    private void sendDataFlowStartMessageWithHttpPushDataAddress(boolean async, String agreementId, String datasetId, String profile, String metadata) {
         var dataAddress = HttpDataAddresses.httpPush("https://consumer.example.com/ingest/" + UUID.randomUUID(), UUID.randomUUID().toString());
-        sendStartWithDataAddress(async, agreementId, datasetId, profile, dataAddress, "DataFlowStartMessage (with http-push DataAddress)");
+        sendStartWithDataAddress(async, agreementId, datasetId, profile, metadata, dataAddress, "DataFlowStartMessage (with http-push DataAddress)");
     }
 
-    private void sendStartWithDataAddress(boolean async, String agreementId, String datasetId, String profile, Map<String, Object> dataAddress, String label) {
+    private void sendStartWithDataAddress(boolean async, String agreementId, String datasetId, String profile, String metadata, Map<String, Object> dataAddress, String label) {
         var dataFlowId = UUID.randomUUID().toString();
         monitor.debug("TCK CP: sending " + label + " for dataFlowId=" + dataFlowId);
-        var result = dataPlaneClient.startWithDataAddress(async, dataFlowId, agreementId, datasetId, profile, dataAddress);
+        var result = dataPlaneClient.startWithDataAddress(async, dataFlowId, agreementId, datasetId, profile, resolveMetadata(metadata), dataAddress);
         if (result == null || result.dataFlowId() == null) {
             throw new RuntimeException(label + " response missing dataFlowId");
         }
@@ -283,6 +321,28 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         }
         capturedDataFlow.set(result);
         monitor.debug("TCK CP: " + label + " response: dataFlowId=" + result.dataFlowId() + ", state=" + result.state());
+    }
+
+    /**
+     * Parses the metadata configured for the test, falling back to the default one. Blank values are considered not set.
+     *
+     * @return the metadata, empty if none is configured.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> resolveMetadata(String testMetadata) {
+        var metadata = testMetadata == null || testMetadata.isBlank() ? defaultMetadata : testMetadata;
+        if (metadata == null || metadata.isBlank()) {
+            return Map.of();
+        }
+        try {
+            var node = mapper.readTree(metadata);
+            if (!node.isObject()) {
+                throw new IllegalArgumentException("Configured metadata must be a JSON object but got: " + metadata);
+            }
+            return mapper.convertValue(node, Map.class);
+        } catch (JacksonException e) {
+            throw new IllegalArgumentException("Configured metadata is not valid JSON: " + metadata, e);
+        }
     }
 
     private void registerCallbackHandler(String pathPattern, AtomicBoolean receivedFlag) {
@@ -460,12 +520,20 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
     }
 
     public DataPlaneSignalingPipeline thenWaitForDataFlowToBeInState(String state) {
-        thenWait("data flow to be in state " + state, () -> {
-            var id = capturedDataFlow.get().dataFlowId();
-            var actualState = dataPlaneClient.getStatus(id).state();
-            monitor.debug("TCK. CP: expecting DataFlow %s state to be %s. Actual state: %s".formatted(id, state, actualState));
-            return Objects.equals(actualState, state);
-        });
-        return this;
+        return thenWait("data flow to be in state " + state, () -> isDataFlowInState(state));
+    }
+
+    /**
+     * Waits for the data flow to be STARTED, unless the data plane rejected the start message.
+     */
+    public DataPlaneSignalingPipeline thenWaitForDataFlowToBeStartedOrRejected() {
+        return thenWait("data flow to be in state STARTED or rejected", () -> startRejected.get() || isDataFlowInState("STARTED"));
+    }
+
+    private boolean isDataFlowInState(String state) {
+        var id = capturedDataFlow.get().dataFlowId();
+        var actualState = dataPlaneClient.getStatus(id).state();
+        monitor.debug("TCK. CP: expecting DataFlow %s state to be %s. Actual state: %s".formatted(id, state, actualState));
+        return Objects.equals(actualState, state);
     }
 }

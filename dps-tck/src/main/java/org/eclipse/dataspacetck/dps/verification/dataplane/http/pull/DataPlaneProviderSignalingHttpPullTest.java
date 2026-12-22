@@ -51,6 +51,9 @@ public class DataPlaneProviderSignalingHttpPullTest {
     @ConfigParam
     protected String profile = "https://w3id.org/dspace-sig/profile/http-pull";
 
+    @ConfigParam
+    protected String metadata;
+
     @MandatoryTest
     @Tag("sync")
     @DisplayName("DP_P_HTTP_PULL:01-01: Verify the start response DataAddress conforms to the HTTP pull and Token Renewal profiles and the provider honors a refresh_token request")
@@ -66,7 +69,7 @@ public class DataPlaneProviderSignalingHttpPullTest {
             """)
     public void dp_p_http_pull_01_01() {
         signalingPipeline
-                .sendDataFlowStartMessage(agreementId, datasetId, profile)
+                .sendDataFlowStartMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeValidHttpPull()
                 .expectReceivedDataAddressToHaveValidRenewalProperties()
                 .thenWaitForDataFlowToBeInState("STARTED")
@@ -88,7 +91,7 @@ public class DataPlaneProviderSignalingHttpPullTest {
             """)
     public void dp_p_http_pull_02_01() {
         signalingPipeline
-                .sendDataFlowStartMessage(agreementId, datasetId, profile)
+                .sendDataFlowStartMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToHaveValidRenewalProperties()
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .thenDriveTokenRenewalWithInvalidRefreshTokenExpectingRejection()
@@ -109,7 +112,7 @@ public class DataPlaneProviderSignalingHttpPullTest {
             """)
     public void dp_p_http_pull_02_02() {
         signalingPipeline
-                .sendDataFlowStartMessage(agreementId, datasetId, profile)
+                .sendDataFlowStartMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToHaveValidRenewalProperties()
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .thenDriveTokenRenewalWithInvalidClientAuthenticationExpectingRejection()

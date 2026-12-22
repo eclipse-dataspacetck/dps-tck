@@ -55,6 +55,9 @@ public class DataPlaneConsumerSignalingHttpPullTest {
     @ConfigParam
     protected String profile = "https://w3id.org/dspace-sig/profile/http-pull";
 
+    @ConfigParam
+    protected String metadata;
+
     @MandatoryTest
     @Tag("sync")
     @DisplayName("DP_C_HTTP_PULL:01-01: Verify the consumer accepts a renewable http-pull DataAddress in the started notification")
@@ -69,7 +72,7 @@ public class DataPlaneConsumerSignalingHttpPullTest {
             """)
     public void dp_c_http_pull_01_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .sendDataFlowStartedNotificationWithRenewableHttpPullDataAddress()
                 .thenWaitForDataFlowToBeInState("STARTED")
@@ -90,7 +93,7 @@ public class DataPlaneConsumerSignalingHttpPullTest {
             """)
     public void dp_c_http_pull_02_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .sendDataFlowStartedNotificationWithNonRenewableHttpPullDataAddress()
                 .thenWaitForDataFlowToBeInState("STARTED")
@@ -111,7 +114,7 @@ public class DataPlaneConsumerSignalingHttpPullTest {
             """)
     public void dp_c_http_pull_02_02() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .sendDataFlowStartedNotificationWithRefreshTokenWithoutExpiresInExpectingRejection()
                 .execute();
