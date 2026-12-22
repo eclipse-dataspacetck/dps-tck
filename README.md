@@ -95,6 +95,7 @@ In both cases, environment variables are also read: prefix `dataspacetck.` with 
 | `dataspacetck.dps.controlplane.signaling.url`  |                                             | Signaling endpoint of the control plane under test (required)                                |
 | `dataspacetck.dps.dataplane.url`             |                                             | DPS endpoint of the data plane under test                                                    |
 | `dataspacetck.dps.dataplane.authorization`   | `dummy-authorization`                       | Authorization token sent in requests to the data plane                                       |
+| `dataspacetck.dps.dataplane.metadata`        | `{}`                                        | Default `metadata` for data-plane tests (see [Data-plane test metadata](#data-plane-test-metadata)) |
 | `dataspacetck.dps.default.wait`              | `15`                                        | Timeout in seconds to wait for expected messages                                             |
 | `dataspacetck.debug`                         | `false`                                     | Enable verbose debug logging                                                                 |
 | `dataspacetck.launcher`                      | `DpsSystemLauncher`                         | System launcher class (override for custom bootstrap)                                        |
@@ -110,6 +111,22 @@ Each control-plane test method has a configurable `agreementId` property. The ke
 | `CP_...` | ... and so on |
 
 Currently all tests can share a single agreement; set every property to the same value.
+
+### Data-plane test metadata
+
+The TCK sends the `metadata` field in the `DataFlowStartMessage` and `DataFlowPrepareMessage`, as an empty object by default. If the data plane under test relies on it (e.g. to locate the source of a provider flow, or to build the destination of a consumer push flow), configure it as a JSON object string:
+
+```properties
+# default for all the data-plane tests
+dataspacetck.dps.dataplane.metadata={"key": "value"}
+
+# override for a single test
+DP_P_PULL_01_01_METADATA={"key": "another value"}
+```
+
+The per-test key follows the same `<TEST_METHOD_NAME>_<FIELD_NAME>` naming used for the agreement IDs, and its value replaces the default one entirely (they are not merged). When neither is set, an empty object is sent.
+
+As `metadata` is optional in the specification, `DP_P_PULL:05-01` and `DP_C_PULL:05-01` verify that the data plane also handles messages without it: these tests omit the field regardless of the configuration. A provider data plane that needs it to start the flow can reject the message with a client error (4xx).
 
 ### Contract agreement requirements
 

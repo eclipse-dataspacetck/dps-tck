@@ -37,17 +37,17 @@ public class LocalDataPlaneClient implements DataPlaneClient {
     }
 
     @Override
-    public DataFlowResult prepare(boolean async, String dataFlowId, String agreementId, String datasetId, String profile) {
+    public DataFlowResult prepare(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata) {
         return connector.handlePrepare(callbackEndpoint.getAddress(), dataFlowId, async, profile);
     }
 
     @Override
-    public DataFlowResult start(boolean async, String dataFlowId, String agreementId, String datasetId, String profile) {
+    public DataFlowResult start(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata) {
         return connector.handleStart(callbackEndpoint.getAddress(), dataFlowId, async, profile);
     }
 
     @Override
-    public DataFlowResult startWithDataAddress(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> dataAddress) {
+    public DataFlowResult startWithDataAddress(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata, Map<String, Object> dataAddress) {
         return connector.handleStart(callbackEndpoint.getAddress(), dataFlowId, async, profile);
     }
 

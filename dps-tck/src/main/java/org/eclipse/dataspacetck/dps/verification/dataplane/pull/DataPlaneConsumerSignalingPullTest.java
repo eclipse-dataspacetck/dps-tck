@@ -50,6 +50,9 @@ public class DataPlaneConsumerSignalingPullTest {
     @ConfigParam
     protected String profile = "http-pull";
 
+    @ConfigParam
+    protected String metadata;
+
     @MandatoryTest
     @Tag("sync")
     @DisplayName("DP_C_PULL:01-01: Verify DataFlowPrepareMessage is handled and started notification is accepted")
@@ -64,7 +67,7 @@ public class DataPlaneConsumerSignalingPullTest {
             """)
     public void dp_c_pull_01_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .sendDataFlowStartedNotification()
                 .thenWaitForDataFlowToBeInState("STARTED")
@@ -87,7 +90,7 @@ public class DataPlaneConsumerSignalingPullTest {
             """)
     public void dp_c_pull_01_02() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .sendDataFlowStartedNotification()
                 .sendDataFlowTerminateMessage()
@@ -113,7 +116,7 @@ public class DataPlaneConsumerSignalingPullTest {
             """)
     public void dp_c_pull_02_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .sendDataFlowStartedNotification()
                 .sendDataFlowSuspendMessage()
@@ -141,7 +144,7 @@ public class DataPlaneConsumerSignalingPullTest {
             """)
     public void dp_c_pull_02_02() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .sendDataFlowStartedNotification()
                 .sendDataFlowSuspendMessage()
                 .thenWaitForDataFlowToBeInState("SUSPENDED")
@@ -164,7 +167,7 @@ public class DataPlaneConsumerSignalingPullTest {
             """)
     public void dp_c_pull_03_01() {
         signalingPipeline
-                .sendDataFlowPrepareMessage(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .thenWaitForDataFlowToBeInState("PREPARED")
                 .sendDataFlowStartedNotification()
                 .thenWaitForDataFlowToBeInState("STARTED")
@@ -189,9 +192,26 @@ public class DataPlaneConsumerSignalingPullTest {
     public void dp_c_pull_04_01() {
         signalingPipeline
                 .expectPreparedCallback()
-                .sendDataFlowPrepareMessageAsync(agreementId, datasetId, profile)
+                .sendDataFlowPrepareMessageAsync(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .thenWaitForPreparedCallback()
+                .thenWaitForDataFlowToBeInState("PREPARED")
+                .execute();
+    }
+
+    @MandatoryTest
+    @Tag("sync")
+    @DisplayName("DP_C_PULL:05-01: Verify DataFlowPrepareMessage without the optional metadata field is handled")
+    @TestSequenceDiagram("""
+            participant TCK as Technology Compatibility Kit (consumer control plane)
+            participant CUT as Consumer Data-Plane Under Test
+
+            TCK->>CUT: DataFlowPrepareMessage without metadata (POST /dataflows/prepare)
+            CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED)
+            """)
+    public void dp_c_pull_05_01() {
+        signalingPipeline
+                .sendDataFlowPrepareMessageWithoutMetadata(agreementId, datasetId, profile)
                 .thenWaitForDataFlowToBeInState("PREPARED")
                 .execute();
     }

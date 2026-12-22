@@ -20,12 +20,14 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import org.eclipse.dataspacetck.core.spi.boot.Monitor;
 import org.eclipse.dataspacetck.dps.system.client.DataPlaneClient;
+import org.eclipse.dataspacetck.dps.system.client.UnexpectedStatusException;
 import org.eclipse.dataspacetck.dps.system.crypto.RefreshTokenAuthenticator;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -59,19 +61,9 @@ public class HttpDataPlaneClient implements DataPlaneClient {
     }
 
     @Override
-    public DataFlowResult prepare(boolean async, String dataFlowId, String agreementId, String datasetId, String profile) {
+    public DataFlowResult prepare(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata) {
         try {
-            var body = mapper.writeValueAsString(Map.of(
-                    "messageId", UUID.randomUUID().toString(),
-                    "participantId", participantId,
-                    "counterPartyId", counterPartyId,
-                    "dataspaceContext", "tck-dataspace",
-                    "dataFlowId", dataFlowId,
-                    "agreementId", agreementId,
-                    "datasetId", datasetId,
-                    "profile", profile,
-                    "claims", Map.of()
-            ));
+            var body = mapper.writeValueAsString(dataFlowMessage(dataFlowId, agreementId, datasetId, profile, metadata));
             monitor.debug("HTTP DP: sending DataFlowPrepareMessage for dataFlowId=" + dataFlowId);
             var response = post(dataPlaneUrl + "/dataflows/prepare", body);
             return parseDataFlowResult(response);
@@ -81,19 +73,9 @@ public class HttpDataPlaneClient implements DataPlaneClient {
     }
 
     @Override
-    public DataFlowResult start(boolean async, String dataFlowId, String agreementId, String datasetId, String profile) {
+    public DataFlowResult start(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata) {
         try {
-            var body = mapper.writeValueAsString(Map.of(
-                    "messageId", UUID.randomUUID().toString(),
-                    "participantId", participantId,
-                    "counterPartyId", counterPartyId,
-                    "dataspaceContext", "tck-dataspace",
-                    "dataFlowId", dataFlowId,
-                    "agreementId", agreementId,
-                    "datasetId", datasetId,
-                    "profile", profile,
-                    "claims", Map.of()
-            ));
+            var body = mapper.writeValueAsString(dataFlowMessage(dataFlowId, agreementId, datasetId, profile, metadata));
             monitor.debug("HTTP DP: sending DataFlowStartMessage for dataFlowId=" + dataFlowId);
             var response = post(dataPlaneUrl + "/dataflows/start", body);
             return parseDataFlowResult(response);
@@ -103,18 +85,9 @@ public class HttpDataPlaneClient implements DataPlaneClient {
     }
 
     @Override
-    public DataFlowResult startWithDataAddress(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> dataAddress) {
+    public DataFlowResult startWithDataAddress(boolean async, String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata, Map<String, Object> dataAddress) {
         try {
-            var messageFields = new java.util.HashMap<String, Object>();
-            messageFields.put("messageId", UUID.randomUUID().toString());
-            messageFields.put("participantId", participantId);
-            messageFields.put("counterPartyId", counterPartyId);
-            messageFields.put("dataspaceContext", "tck-dataspace");
-            messageFields.put("dataFlowId", dataFlowId);
-            messageFields.put("agreementId", agreementId);
-            messageFields.put("datasetId", datasetId);
-            messageFields.put("profile", profile);
-            messageFields.put("claims", Map.of());
+            var messageFields = dataFlowMessage(dataFlowId, agreementId, datasetId, profile, metadata);
             messageFields.put("dataAddress", dataAddress);
             var body = mapper.writeValueAsString(messageFields);
             monitor.debug("HTTP DP: sending DataFlowStartMessage (with DataAddress) for dataFlowId=" + dataFlowId);
@@ -268,6 +241,26 @@ public class HttpDataPlaneClient implements DataPlaneClient {
         }
     }
 
+    /**
+     * Creates the fields shared by the prepare and start messages.
+     */
+    private Map<String, Object> dataFlowMessage(String dataFlowId, String agreementId, String datasetId, String profile, Map<String, Object> metadata) {
+        var messageFields = new HashMap<String, Object>();
+        messageFields.put("messageId", UUID.randomUUID().toString());
+        messageFields.put("participantId", participantId);
+        messageFields.put("counterPartyId", counterPartyId);
+        messageFields.put("dataspaceContext", "tck-dataspace");
+        messageFields.put("dataFlowId", dataFlowId);
+        messageFields.put("agreementId", agreementId);
+        messageFields.put("datasetId", datasetId);
+        messageFields.put("profile", profile);
+        messageFields.put("claims", Map.of());
+        if (metadata != null) {
+            messageFields.put("metadata", metadata);
+        }
+        return messageFields;
+    }
+
     private String post(String url, String body) throws IOException {
         var request = new Request.Builder()
                 .url(url)
@@ -277,7 +270,7 @@ public class HttpDataPlaneClient implements DataPlaneClient {
         try (var response = httpClient.newCall(request).execute()) {
             var responseBody = response.body().string();
             if (!response.isSuccessful()) {
-                throw new RuntimeException("HTTP " + response.code() + " from " + url + ". Body: " + responseBody);
+                throw new UnexpectedStatusException(response.code(), "HTTP " + response.code() + " from " + url + ". Body: " + responseBody);
             }
             return responseBody;
         }

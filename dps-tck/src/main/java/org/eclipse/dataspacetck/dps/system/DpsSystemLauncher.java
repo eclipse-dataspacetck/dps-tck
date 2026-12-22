@@ -54,6 +54,7 @@ public class DpsSystemLauncher implements SystemLauncher {
     private static final String CONTROL_PLANE_SIGNALING_URL_CONFIG = TCK_PREFIX + ".dps.controlplane.signaling.url";
     private static final String DATA_PLANE_URL_CONFIG = TCK_PREFIX + ".dps.dataplane.url";
     private static final String DATA_PLANE_AUTHORIZATION_CONFIG = TCK_PREFIX + ".dps.dataplane.authorization";
+    private static final String DATA_PLANE_METADATA_CONFIG = TCK_PREFIX + ".dps.dataplane.metadata";
     private static final String PROVIDER_ID = TCK_PREFIX + ".dps.dataplane.provider.id";
     private static final String COUNTER_PARTY_ID = TCK_PREFIX + ".dps.dataplane.counterparty.id";
     private static final int DEFAULT_WAIT_SECONDS = 15;
@@ -65,6 +66,7 @@ public class DpsSystemLauncher implements SystemLauncher {
     private String controlPlaneSignalingUrl;
     private String dataPlaneUrl;
     private String dataPlaneAuthorization;
+    private String dataPlaneMetadata;
     private String providerId;
     private String counterPartyId;
     private long waitTime = DEFAULT_WAIT_SECONDS;
@@ -91,6 +93,7 @@ public class DpsSystemLauncher implements SystemLauncher {
         // Read regardless of mode: the local pipeline also needs a provider identity for the token-renewal flow.
         providerId = configuration.getPropertyAsString(PROVIDER_ID, "tck-participant");
         counterPartyId = configuration.getPropertyAsString(COUNTER_PARTY_ID, "tck-counterparty");
+        dataPlaneMetadata = configuration.getPropertyAsString(DATA_PLANE_METADATA_CONFIG, null);
         if (!useLocalConnector) {
             controlPlaneWebhookUrl = configuration.getPropertyAsString(CONTROL_PLANE_WEBHOOK_URL_CONFIG, null);
             controlPlaneProtocolUrl = configuration.getPropertyAsString(CONTROL_PLANE_PROTOCOL_URL_CONFIG, null);
@@ -155,7 +158,7 @@ public class DpsSystemLauncher implements SystemLauncher {
 
         var authenticator = new RefreshTokenAuthenticator(keyService, clientDid, providerId);
         var dataPlaneClient = new HttpDataPlaneClient(providerId, counterPartyId, dataPlaneUrl, monitor, mapper, dataPlaneAuthorization, authenticator);
-        return new DataPlaneSignalingPipeline(dataPlaneClient, callbackEndpoint, monitor, waitTime, mapper);
+        return new DataPlaneSignalingPipeline(dataPlaneClient, callbackEndpoint, monitor, waitTime, mapper, dataPlaneMetadata);
     }
 
     private @NonNull DataPlaneSignalingPipeline localDataPlanePipeline(CallbackEndpoint callbackEndpoint) {
@@ -166,7 +169,7 @@ public class DpsSystemLauncher implements SystemLauncher {
         var authenticator = new RefreshTokenAuthenticator(keyService, clientDid, providerId);
         var connector = new LocalDataPlaneConnector(monitor, clientDid, providerId);
         var dataPlaneClient = new LocalDataPlaneClient(connector, callbackEndpoint, authenticator);
-        return new DataPlaneSignalingPipeline(dataPlaneClient, callbackEndpoint, monitor, waitTime, mapper);
+        return new DataPlaneSignalingPipeline(dataPlaneClient, callbackEndpoint, monitor, waitTime, mapper, dataPlaneMetadata);
     }
 
 }
