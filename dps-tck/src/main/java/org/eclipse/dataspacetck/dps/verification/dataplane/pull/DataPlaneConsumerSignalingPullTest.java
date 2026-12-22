@@ -32,6 +32,9 @@ import static java.util.UUID.randomUUID;
  * <p>The TCK acts as the <em>consumer control plane</em> (sending DPS messages to the CUT)
  * and validates that the consumer data plane under test handles them correctly and sends
  * proper callbacks.
+ *
+ * <p>In pull flows the provider generates the {@code DataAddress}, that is conveyed to the consumer data plane in the
+ * started notification.
  */
 @Tag("base-compliance")
 @DisplayName("DP_C_PULL: Data plane consumer signaling pull flows")
@@ -48,10 +51,17 @@ public class DataPlaneConsumerSignalingPullTest {
     protected String datasetId = randomUUID().toString();
 
     @ConfigParam
-    protected String profile = "http-pull";
+    protected String profile = "https://w3id.org/dspace-sig/profile/http-pull";
 
     @ConfigParam
     protected String metadata;
+
+    /**
+     * JSON object sent as {@code dataAddress} in the started notification, it must be supported by the {@link #profile}.
+     * When not configured, a {@code DataAddress} that conforms to the HTTP pull profile is sent.
+     */
+    @ConfigParam
+    protected String dataAddress;
 
     @MandatoryTest
     @Tag("sync")
@@ -62,14 +72,14 @@ public class DataPlaneConsumerSignalingPullTest {
 
             TCK->>CUT: DataFlowPrepareMessage (POST /dataflows/prepare)
             CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED) with null DataAddress
-            TCK->>CUT: DataFlowStartedNotificationMessage (POST /dataflows/{id}/started)
+            TCK->>CUT: DataFlowStartedNotificationMessage + DataAddress (POST /dataflows/{id}/started)
             CUT-->>TCK: 200 OK
             """)
     public void dp_c_pull_01_01() {
         signalingPipeline
                 .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
-                .sendDataFlowStartedNotification()
+                .sendDataFlowStartedNotificationWithDataAddress(dataAddress)
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .execute();
     }
@@ -83,7 +93,7 @@ public class DataPlaneConsumerSignalingPullTest {
 
             TCK->>CUT: DataFlowPrepareMessage (POST /dataflows/prepare)
             CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED)
-            TCK->>CUT: DataFlowStartedNotificationMessage (POST /dataflows/{id}/started)
+            TCK->>CUT: DataFlowStartedNotificationMessage + DataAddress (POST /dataflows/{id}/started)
             CUT-->>TCK: 200 OK
             TCK->>CUT: DataFlowTerminateMessage (POST /dataflows/{id}/terminate)
             CUT-->>TCK: 200 OK
@@ -92,7 +102,7 @@ public class DataPlaneConsumerSignalingPullTest {
         signalingPipeline
                 .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
-                .sendDataFlowStartedNotification()
+                .sendDataFlowStartedNotificationWithDataAddress(dataAddress)
                 .sendDataFlowTerminateMessage()
                 .thenWaitForDataFlowToBeInState("TERMINATED")
                 .execute();
@@ -107,7 +117,7 @@ public class DataPlaneConsumerSignalingPullTest {
 
             TCK->>CUT: DataFlowPrepareMessage (POST /dataflows/prepare)
             CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED)
-            TCK->>CUT: DataFlowStartedNotificationMessage (POST /dataflows/{id}/started)
+            TCK->>CUT: DataFlowStartedNotificationMessage + DataAddress (POST /dataflows/{id}/started)
             CUT-->>TCK: 200 OK
             TCK->>CUT: DataFlowSuspendMessage (POST /dataflows/{id}/suspend)
             CUT-->>TCK: 200 OK
@@ -118,7 +128,7 @@ public class DataPlaneConsumerSignalingPullTest {
         signalingPipeline
                 .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .expectReceivedDataAddressToBeNull()
-                .sendDataFlowStartedNotification()
+                .sendDataFlowStartedNotificationWithDataAddress(dataAddress)
                 .sendDataFlowSuspendMessage()
                 .thenWaitForDataFlowToBeInState("SUSPENDED")
                 .sendDataFlowResumeMessage()
@@ -135,7 +145,7 @@ public class DataPlaneConsumerSignalingPullTest {
 
             TCK->>CUT: DataFlowPrepareMessage (POST /dataflows/prepare)
             CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED)
-            TCK->>CUT: DataFlowStartedNotificationMessage (POST /dataflows/{id}/started)
+            TCK->>CUT: DataFlowStartedNotificationMessage + DataAddress (POST /dataflows/{id}/started)
             CUT-->>TCK: 200 OK
             TCK->>CUT: DataFlowSuspendMessage (POST /dataflows/{id}/suspend)
             CUT-->>TCK: 200 OK
@@ -145,7 +155,7 @@ public class DataPlaneConsumerSignalingPullTest {
     public void dp_c_pull_02_02() {
         signalingPipeline
                 .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
-                .sendDataFlowStartedNotification()
+                .sendDataFlowStartedNotificationWithDataAddress(dataAddress)
                 .sendDataFlowSuspendMessage()
                 .thenWaitForDataFlowToBeInState("SUSPENDED")
                 .sendDataFlowTerminateMessage()
@@ -160,8 +170,10 @@ public class DataPlaneConsumerSignalingPullTest {
             participant TCK as Technology Compatibility Kit (consumer control plane)
             participant CUT as Consumer Data-Plane Under Test
 
-            TCK->>CUT: DataFlowStartMessage (POST /dataflows/start)
-            CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=STARTED)
+            TCK->>CUT: DataFlowPrepareMessage (POST /dataflows/prepare)
+            CUT-->>TCK: 200 OK + DataFlowStatusMessage (state=PREPARED)
+            TCK->>CUT: DataFlowStartedNotificationMessage + DataAddress (POST /dataflows/{id}/started)
+            CUT-->>TCK: 200 OK
             CUT->>TCK: DataFlowStatusMessage callback (POST /transfers/{dataFlowId}/dataflow/completed, state=COMPLETED)
             TCK-->>CUT: 200 OK
             """)
@@ -169,7 +181,7 @@ public class DataPlaneConsumerSignalingPullTest {
         signalingPipeline
                 .sendDataFlowPrepareMessage(agreementId, datasetId, profile, metadata)
                 .thenWaitForDataFlowToBeInState("PREPARED")
-                .sendDataFlowStartedNotification()
+                .sendDataFlowStartedNotificationWithDataAddress(dataAddress)
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .expectCompletedCallback()
                 .triggerDataPlaneCompletedCallback()

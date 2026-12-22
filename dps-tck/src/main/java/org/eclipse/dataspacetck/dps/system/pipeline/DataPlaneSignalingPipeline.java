@@ -190,6 +190,23 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         return this;
     }
 
+    /**
+     * Sends a started notification carrying the DataAddress the consumer data plane pulls the data from.
+     *
+     * @param dataAddress the DataAddress as JSON object; {@code null} or blank to send one that conforms to the HTTP pull profile.
+     */
+    public DataPlaneSignalingPipeline sendDataFlowStartedNotificationWithDataAddress(String dataAddress) {
+        stages.add(() -> {
+            var dataFlowId = capturedDataFlow.get().dataFlowId();
+            var resolvedDataAddress = dataAddress == null || dataAddress.isBlank()
+                    ? HttpDataAddresses.httpPull("https://provider.example.com/data/" + dataFlowId, UUID.randomUUID().toString())
+                    : parseJsonObject(dataAddress, "dataAddress");
+            monitor.debug("TCK CP: sending started notification with DataAddress for dataFlowId=" + dataFlowId);
+            dataPlaneClient.sendStarted(dataFlowId, resolvedDataAddress);
+        });
+        return this;
+    }
+
     public DataPlaneSignalingPipeline sendDataFlowSuspendMessage() {
         stages.add(() -> {
             var dataFlowId = capturedDataFlow.get().dataFlowId();
@@ -328,20 +345,24 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
      *
      * @return the metadata, empty if none is configured.
      */
-    @SuppressWarnings("unchecked")
     private Map<String, Object> resolveMetadata(String testMetadata) {
         var metadata = testMetadata == null || testMetadata.isBlank() ? defaultMetadata : testMetadata;
         if (metadata == null || metadata.isBlank()) {
             return Map.of();
         }
+        return parseJsonObject(metadata, "metadata");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseJsonObject(String json, String name) {
         try {
-            var node = mapper.readTree(metadata);
+            var node = mapper.readTree(json);
             if (!node.isObject()) {
-                throw new IllegalArgumentException("Configured metadata must be a JSON object but got: " + metadata);
+                throw new IllegalArgumentException("Configured %s must be a JSON object but got: %s".formatted(name, json));
             }
             return mapper.convertValue(node, Map.class);
         } catch (JacksonException e) {
-            throw new IllegalArgumentException("Configured metadata is not valid JSON: " + metadata, e);
+            throw new IllegalArgumentException("Configured %s is not valid JSON: %s".formatted(name, json), e);
         }
     }
 
