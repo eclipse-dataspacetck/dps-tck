@@ -52,7 +52,13 @@ public class DataPlaneProviderSignalingPushTest {
     protected String datasetId = randomUUID().toString();
 
     @ConfigParam
-    protected String profile = "http-push";
+    protected String profile = "https://w3id.org/dspace-sig/profile/http-push";
+
+    /**
+     * The {@code endpointType} of the {@code DataAddress} sent in the start messages. It must be one supported by the {@link #profile}.
+     */
+    @ConfigParam
+    protected String endpointType = "https://w3id.org/dspace-sig/profile/http-push";
 
     @ConfigParam
     protected String metadata;
@@ -69,7 +75,7 @@ public class DataPlaneProviderSignalingPushTest {
             """)
     public void dp_p_push_01_01() {
         signalingPipeline
-                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, metadata)
+                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, endpointType, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .execute();
@@ -89,7 +95,7 @@ public class DataPlaneProviderSignalingPushTest {
             """)
     public void dp_p_push_01_02() {
         signalingPipeline
-                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, metadata)
+                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, endpointType, metadata)
                 .expectReceivedDataAddressToBeNull()
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .sendDataFlowTerminateMessage()
@@ -113,7 +119,7 @@ public class DataPlaneProviderSignalingPushTest {
             """)
     public void dp_p_push_02_01() {
         signalingPipeline
-                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, metadata)
+                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, endpointType, metadata)
                 .sendDataFlowSuspendMessage()
                 .thenWaitForDataFlowToBeInState("SUSPENDED")
                 .sendDataFlowResumeMessage()
@@ -137,7 +143,7 @@ public class DataPlaneProviderSignalingPushTest {
             """)
     public void dp_p_push_02_02() {
         signalingPipeline
-                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, metadata)
+                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, endpointType, metadata)
                 .sendDataFlowSuspendMessage()
                 .thenWaitForDataFlowToBeInState("SUSPENDED")
                 .sendDataFlowTerminateMessage()
@@ -159,7 +165,7 @@ public class DataPlaneProviderSignalingPushTest {
             """)
     public void dp_p_push_03_01() {
         signalingPipeline
-                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, metadata)
+                .sendDataFlowStartMessageWithDataAddress(agreementId, datasetId, profile, endpointType, metadata)
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .expectCompletedCallback()
                 .triggerDataPlaneCompletedCallback()
@@ -182,7 +188,7 @@ public class DataPlaneProviderSignalingPushTest {
     public void dp_p_push_04_01() {
         signalingPipeline
                 .expectStartedCallback()
-                .sendDataFlowStartMessageWithDataAddressAsync(agreementId, datasetId, profile, metadata)
+                .sendDataFlowStartMessageWithDataAddressAsync(agreementId, datasetId, profile, endpointType, metadata)
                 .thenWaitForStartedCallback()
                 .thenWaitForDataFlowToBeInState("STARTED")
                 .execute();

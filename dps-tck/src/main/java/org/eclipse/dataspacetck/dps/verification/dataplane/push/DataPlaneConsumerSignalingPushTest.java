@@ -51,7 +51,7 @@ public class DataPlaneConsumerSignalingPushTest {
     protected String datasetId = randomUUID().toString();
 
     @ConfigParam
-    protected String profile = "http-push";
+    protected String profile = "https://w3id.org/dspace-sig/profile/http-push";
 
     @ConfigParam
     protected String metadata;

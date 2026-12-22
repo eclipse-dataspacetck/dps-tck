@@ -120,13 +120,13 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddress(String agreementId, String datasetId, String profile, String metadata) {
-        stages.add(() -> sendDataFlowStartMessageWithDataAddress(false, agreementId, datasetId, profile, metadata));
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddress(String agreementId, String datasetId, String profile, String endpointType, String metadata) {
+        stages.add(() -> sendDataFlowStartMessageWithDataAddress(false, agreementId, datasetId, profile, endpointType, metadata));
         return this;
     }
 
-    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddressAsync(String agreementId, String datasetId, String profile, String metadata) {
-        stages.add(() -> sendDataFlowStartMessageWithDataAddress(true, agreementId, datasetId, profile, metadata));
+    public DataPlaneSignalingPipeline sendDataFlowStartMessageWithDataAddressAsync(String agreementId, String datasetId, String profile, String endpointType, String metadata) {
+        stages.add(() -> sendDataFlowStartMessageWithDataAddress(true, agreementId, datasetId, profile, endpointType, metadata));
         return this;
     }
 
@@ -298,8 +298,8 @@ public class DataPlaneSignalingPipeline extends AbstractAsyncPipeline<DataPlaneS
         monitor.debug("TCK CP: DataFlowStartMessage response: dataFlowId=" + result.dataFlowId() + ", state=" + result.state());
     }
 
-    private void sendDataFlowStartMessageWithDataAddress(boolean async, String agreementId, String datasetId, String profile, String metadata) {
-        Map<String, Object> dataAddress = Map.of("endpointType", "https://w3id.org/idsa/v4.1/HTTP", "endpoint", endpoint.getAddress());
+    private void sendDataFlowStartMessageWithDataAddress(boolean async, String agreementId, String datasetId, String profile, String endpointType, String metadata) {
+        Map<String, Object> dataAddress = Map.of("endpointType", endpointType, "endpoint", endpoint.getAddress());
         sendStartWithDataAddress(async, agreementId, datasetId, profile, metadata, dataAddress, "DataFlowStartMessage (with DataAddress)");
     }
 

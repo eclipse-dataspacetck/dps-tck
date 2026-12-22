@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Verifies the {@code metadata} that the TCK, acting as the control plane, sends to a data plane under test.
+ * Verifies the messages that the TCK, acting as the control plane, sends to a data plane under test.
  */
 class DataPlaneSignalingPipelineTest {
 
@@ -79,10 +79,17 @@ class DataPlaneSignalingPipelineTest {
 
     @Test
     void startWithDataAddress_sendsConfiguredMetadata() {
-        var message = send(null, p -> p.sendDataFlowStartMessageWithDataAddress("agreement", "dataset", "http-push", TEST_METADATA));
+        var message = send(null, p -> p.sendDataFlowStartMessageWithDataAddress("agreement", "dataset", "http-push", "endpoint-type", TEST_METADATA));
 
         assertThat(message.get("metadata")).isEqualTo(mapper.readTree(TEST_METADATA));
         assertThat(message.has("dataAddress")).isTrue();
+    }
+
+    @Test
+    void startWithDataAddress_sendsConfiguredEndpointType() {
+        var message = send(null, p -> p.sendDataFlowStartMessageWithDataAddress("agreement", "dataset", "http-push", "endpoint-type", null));
+
+        assertThat(message.get("dataAddress").get("endpointType").asString()).isEqualTo("endpoint-type");
     }
 
     @Test

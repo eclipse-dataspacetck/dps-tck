@@ -128,6 +128,19 @@ The per-test key follows the same `<TEST_METHOD_NAME>_<FIELD_NAME>` naming used 
 
 As `metadata` is optional in the specification, `DP_P_PULL:05-01` and `DP_C_PULL:05-01` verify that the data plane also handles messages without it: these tests omit the field regardless of the configuration. A provider data plane that needs it to start the flow can reject the message with a client error (4xx).
 
+### Data-plane test profile and endpoint type
+
+The push tests (`DP_C_PUSH` and `DP_P_PUSH`) use the [HTTP profile](https://github.com/eclipse-dataplane-signaling/profiles/blob/main/specifications/profiles/http.md) by default: `profile` is `https://w3id.org/dspace-sig/profile/http-push`. The provider ones also send a `DataAddress` in the `DataFlowStartMessage`, whose `endpointType` has the same value by default, as mandated by that profile.
+
+If the data plane under test supports a different profile, configure both for each test:
+
+```properties
+DP_P_PUSH_01_01_PROFILE=<your-profile>
+DP_P_PUSH_01_01_ENDPOINTTYPE=<endpoint-type-required-by-your-profile>
+```
+
+The keys follow the same `<TEST_METHOD_NAME>_<FIELD_NAME>` naming used for the agreement IDs.
+
 ### Contract agreement requirements
 
 Control-plane tests require a contract agreement to exist in the system under test **before the tests run**. The agreement must satisfy two conditions:
