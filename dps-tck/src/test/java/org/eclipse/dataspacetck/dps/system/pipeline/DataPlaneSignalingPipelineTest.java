@@ -45,6 +45,7 @@ class DataPlaneSignalingPipelineTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final List<JsonNode> receivedMessages = new CopyOnWriteArrayList<>();
+    private final List<JsonNode> startedNotifications = new CopyOnWriteArrayList<>();
     private HttpServer dataPlane;
     private volatile int startStatus = 200;
 
@@ -53,6 +54,12 @@ class DataPlaneSignalingPipelineTest {
         dataPlane = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         respondWithState("/dataflows/prepare", "PREPARED");
         respondWithState("/dataflows/start", "STARTED");
+        dataPlane.createContext("/dataflows/", exchange -> {
+            try (exchange) {
+                startedNotifications.add(mapper.readTree(exchange.getRequestBody().readAllBytes()));
+                exchange.sendResponseHeaders(200, -1);
+            }
+        });
         dataPlane.start();
     }
 
@@ -159,6 +166,44 @@ class DataPlaneSignalingPipelineTest {
 
         assertThatThrownBy(() -> send(null, p -> p.sendDataFlowStartMessage("agreement", "dataset", "http-pull", TEST_METADATA)))
                 .hasMessageContaining("HTTP 400");
+    }
+
+    @Test
+    void startedNotification_sendsConfiguredDataAddress() {
+        var dataAddress = """
+                {"@type":"DataAddress","endpointType":"custom","endpoint":"custom://source","endpointProperties":[{"name":"key","value":"value"}]}
+                """;
+
+        var notification = sendStartedNotification(dataAddress);
+
+        assertThat(notification.get("dataAddress")).isEqualTo(mapper.readTree(dataAddress));
+    }
+
+    @Test
+    void startedNotification_sendsHttpPullDataAddress_whenNotConfigured() {
+        for (var notConfigured : new String[]{null, " "}) {
+            startedNotifications.clear();
+            receivedMessages.clear();
+
+            var dataAddress = sendStartedNotification(notConfigured).get("dataAddress");
+
+            assertThat(dataAddress.get("endpointType").asString()).isEqualTo(HttpDataAddresses.HTTP_PULL);
+            assertThat(dataAddress.get("endpoint").asString()).startsWith("https://");
+        }
+    }
+
+    @Test
+    void startedNotification_fails_whenDataAddressIsNotJsonObject() {
+        assertThatThrownBy(() -> sendStartedNotification("[1]")).hasStackTraceContaining("dataAddress must be a JSON object");
+        assertThatThrownBy(() -> sendStartedNotification("{invalid")).hasStackTraceContaining("dataAddress is not valid JSON");
+        assertThat(startedNotifications).isEmpty();
+    }
+
+    private JsonNode sendStartedNotification(String dataAddress) {
+        send(null, p -> p.sendDataFlowPrepareMessage("agreement", "dataset", "http-pull", null)
+                .sendDataFlowStartedNotificationWithDataAddress(dataAddress));
+        assertThat(startedNotifications).hasSize(1);
+        return startedNotifications.get(0);
     }
 
     private JsonNode send(String defaultMetadata, UnaryOperator<DataPlaneSignalingPipeline> stage) {

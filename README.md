@@ -141,6 +141,19 @@ DP_P_PUSH_01_01_ENDPOINTTYPE=<endpoint-type-required-by-your-profile>
 
 The keys follow the same `<TEST_METHOD_NAME>_<FIELD_NAME>` naming used for the agreement IDs.
 
+### Data-plane test data address
+
+In the consumer pull tests (`DP_C_PULL`) the TCK sends, in the `DataFlowStartedNotificationMessage`, the `DataAddress` the data plane under test pulls the data from. By default it conforms to the HTTP profile, as the default `profile` (`https://w3id.org/dspace-sig/profile/http-pull`), but its `endpoint` is a placeholder that does not serve any data.
+
+If the data plane supports a different profile, or it needs to actually pull the data (e.g. to complete the flow in `DP_C_PULL:03-01`), configure the `DataAddress` as a JSON object string for each test:
+
+```properties
+DP_C_PULL_03_01_PROFILE=https://w3id.org/dspace-sig/profile/http-pull
+DP_C_PULL_03_01_DATAADDRESS={"@type": "DataAddress", "endpointType": "https://w3id.org/dspace-sig/profile/http-pull", "endpoint": "https://my-provider/data", "endpointProperties": [{"name": "authorization", "value": "<token>"}, {"name": "authType", "value": "bearer"}]}
+```
+
+The configured value replaces the default one entirely.
+
 ### Contract agreement requirements
 
 Control-plane tests require a contract agreement to exist in the system under test **before the tests run**. The agreement must satisfy two conditions:
